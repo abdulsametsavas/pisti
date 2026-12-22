@@ -1,0 +1,762 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pişti</title>
+
+<!-- ============ 1) GÖRÜNÜM (CSS): renkler, boyutlar, yerleşim ============ -->
+<style>
+  :root {
+    --cuha: #23784f;        /* masanın ortası */
+    --cuha-koyu: #0f4630;   /* masanın kenarı */
+    --ahsap: #6b3f22;
+    --ahsap-koyu: #3a2010;
+    --oda: #1b120c;
+    --kagit: #fffdf6;
+    --kirmizi: #c1211c;
+    --siyah: #17171a;
+    --altin: #f0c765;
+    --yazi: #f7f0df;
+    /* Kart genişliği ekrana göre kendini ayarlar: en az 52, en çok 112 piksel */
+    --kart-en: clamp(52px, min(20vw, 15vh), 112px);
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--oda);
+    color: var(--yazi);
+    font: 16px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+
+  .oyun {
+    max-width: 1040px;
+    min-height: 100vh;
+    min-height: 100dvh;
+    margin: 0 auto;
+    padding: 8px;
+    display: grid;
+    grid-template-rows: auto 1fr;
+    gap: 8px;
+  }
+
+  header { display: flex; align-items: center; gap: 8px; padding: 0 4px; }
+  h1 { margin: 0 auto 0 0; font: 700 26px/1 Georgia, serif; color: var(--altin); }
+
+  button { font: inherit; cursor: pointer; touch-action: manipulation; }
+  button:focus-visible { outline: 3px solid var(--altin); outline-offset: 3px; }
+
+  .dugme {
+    border: 1px solid transparent; border-radius: 8px; padding: 8px 14px;
+    background: var(--altin); color: #2a1a10; font-weight: 600; font-size: 15px;
+  }
+  .dugme.sade { background: transparent; color: var(--yazi); border-color: rgba(247,240,223,.35); }
+
+  /* ---- Masa: ahşap çerçeve içinde yeşil çuha ---- */
+  .masa {
+    position: relative;
+    display: grid;
+    grid-template-rows: auto 1fr auto auto;
+    gap: 8px;
+    padding: 12px;
+    border: 12px solid var(--ahsap);
+    border-color: #7d4c2b #5c351c #4a2a15 #6b3f22;
+    border-radius: 26px;
+    background:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .38 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
+      radial-gradient(ellipse at 50% 48%, var(--cuha), var(--cuha-koyu));
+    box-shadow: inset 0 0 0 2px rgba(0,0,0,.35), inset 0 4px 22px rgba(0,0,0,.45), 0 0 0 1px var(--ahsap-koyu);
+  }
+
+  .taraf { display: grid; gap: 8px; justify-items: center; align-items: center; }
+
+  /* ---- İsim levhası: isim, toplanan kartlar, puan ---- */
+  .levha {
+    display: flex; align-items: center; gap: 12px;
+    width: 100%; max-width: 440px;
+    padding: 6px 12px;
+    border-radius: 12px;
+    background: rgba(4,24,16,.62);
+    transition: background .2s, color .2s;
+  }
+  .levha .kim { margin-right: auto; line-height: 1.2; }
+  .levha strong { display: block; font-size: 16px; }
+  .levha .durum { font-size: 13px; opacity: .85; }
+  .levha .puan { text-align: center; line-height: 1; font-size: 12px; min-width: 40px; }
+  .levha .puan b { display: block; font-size: 26px; font-variant-numeric: tabular-nums; }
+  .levha.aktif { background: var(--altin); color: #2a1a10; }
+  .levha.aktif .durum { opacity: 1; font-weight: 600; }
+
+  .toplanan { display: flex; align-items: center; gap: 7px; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .yigin { width: 22px; aspect-ratio: 250 / 350; border-radius: 3px; border: 1px dashed currentColor; opacity: .6; }
+  .yigin.dolu {
+    opacity: 1; border: 2px solid var(--kagit); background: #a32a22;
+    box-shadow: 2px 2px 0 -1px #a32a22, 2px 2px 0 0 var(--kagit), 0 2px 5px rgba(0,0,0,.5);
+  }
+
+  .el { display: flex; justify-content: center; gap: 6px; min-height: calc(var(--kart-en) * 1.4); }
+  #elPc { --kart-en: clamp(38px, min(13vw, 9vh), 70px); }
+
+  /* ---- Masanın ortası ---- */
+  .orta-alan { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; }
+  .sayac { display: grid; justify-items: center; gap: 8px; font-size: 13px; text-align: center; }
+  .sayac b { font-size: 17px; font-variant-numeric: tabular-nums; }
+  .deste { --kart-en: clamp(38px, min(13vw, 9vh), 70px); width: var(--kart-en); aspect-ratio: 250 / 350; border-radius: 5px; border: 2px dashed rgba(255,255,255,.3); }
+  .deste.dolu { border: 0; }
+  .deste.dolu .kart { box-shadow: 1px 1px 0 #d9d2c0, 2px 2px 0 #fffdf6, 3px 3px 0 #d9d2c0, 4px 4px 0 #fffdf6, 6px 8px 12px rgba(0,0,0,.45); }
+  .deste:not(.dolu) .kart { display: none; }
+
+  .yer {
+    position: relative; z-index: 2;
+    width: calc(var(--kart-en) * 1.5); height: calc(var(--kart-en) * 1.65);
+    display: grid; place-items: center;
+  }
+  .yer .yuva { grid-area: 1 / 1; }
+  .yer .bos {
+    grid-area: 1 / 1; width: var(--kart-en); aspect-ratio: 250 / 350;
+    border: 2px dashed rgba(255,255,255,.32); border-radius: 8px;
+    display: grid; place-items: center; font-size: 14px;
+  }
+
+  /* ---- Kart ---- */
+  .kart {
+    position: relative; flex: none; display: block;
+    width: var(--kart-en); aspect-ratio: 250 / 350;
+    padding: 0; border: 0; border-radius: calc(var(--kart-en) * .075);
+    background: var(--kagit); color: var(--siyah);
+    box-shadow: 0 0 0 1px rgba(0,0,0,.18), 0 2px 5px rgba(0,0,0,.4);
+  }
+  .kart.kirmizi { color: var(--kirmizi); }
+  .kart svg { display: block; width: 100%; height: 100%; }
+  .kart text { font: 700 58px "Times New Roman", Times, "Noto Serif", serif; fill: currentColor; text-anchor: middle; }
+  .kart .arka { position: absolute; inset: 0; opacity: 0; border-radius: inherit; background: var(--kagit); }
+
+  /* Resimli kartların (J, Q, K) kıyafet renkleri */
+  .kart { --ana: #23407f; --ikinci: #c1211c; }
+  .kart.kirmizi { --ana: #c1211c; --ikinci: #23407f; }
+
+  button.kart { transition: transform .15s, filter .2s; }
+  button.kart:disabled { cursor: default; filter: brightness(.86); }
+  @media (hover: hover) {
+    button.kart:not(:disabled):hover { transform: translateY(-10px); }
+  }
+  button.kart:not(:disabled):focus-visible { transform: translateY(-10px); }
+
+  .mesaj {
+    margin: 0 auto; min-height: 2.8em; max-width: 60ch;
+    display: grid; place-items: center; text-align: center; font-size: 15px;
+    text-wrap: balance;
+  }
+
+  .pisti-yazi {
+    position: absolute; inset: 0; z-index: 3; display: grid; place-items: center;
+    font: 700 clamp(44px, 12vw, 88px)/1 Georgia, serif; color: var(--altin);
+    text-shadow: 0 2px 0 #6b3f22, 0 5px 18px rgba(0,0,0,.85);
+    pointer-events: none; animation: patla .35s ease-out;
+  }
+  .pisti-yazi[hidden] { display: none; }
+  @keyframes patla { from { transform: scale(.4); opacity: 0; } }
+
+  dialog {
+    border: 0; border-radius: 14px; padding: 22px; width: min(440px, 92vw);
+    background: var(--kagit); color: var(--siyah);
+  }
+  dialog::backdrop { background: rgba(0,0,0,.6); }
+  dialog h2 { margin: 0 0 12px; font: 700 24px/1.2 Georgia, serif; }
+  dialog ul { margin: 0 0 18px; padding-left: 20px; }
+  dialog li { margin-bottom: 6px; }
+  dialog button:focus-visible { outline-color: var(--ahsap); }
+  table { width: 100%; border-collapse: collapse; margin-bottom: 16px; font-variant-numeric: tabular-nums; }
+  th, td { padding: 6px 4px; text-align: right; border-bottom: 1px solid #ddd3bd; }
+  th:first-child, td:first-child { text-align: left; }
+  tr.toplam td { font-weight: 700; font-size: 18px; border-bottom: 0; }
+
+  /* Telefon: ince çerçeve, dar boşluklar */
+  @media (max-width: 520px) {
+    .oyun { padding: 6px; }
+    .masa { border-width: 7px; border-radius: 20px; padding: 8px; }
+    .mesaj { font-size: 14px; min-height: 4.2em; }
+  }
+
+  /* Geniş ekran ve yan tutulan telefon: levha kartların soluna geçer */
+  @media (min-width: 900px), (min-width: 640px) and (max-height: 520px) {
+    .taraf { grid-template-columns: 1fr auto 1fr; }
+    .taraf .levha { grid-area: 1 / 1; justify-self: start; width: 200px; display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; padding: 10px 14px; }
+    .taraf .levha .puan { grid-area: 1 / 2; }
+    .sayac { justify-items: start; padding-left: 32px; }
+    .sayac:first-child { justify-items: center; justify-self: end; padding: 0 32px 0 0; }
+    .taraf .el { grid-area: 1 / 2; }
+  }
+  @media (max-height: 520px) {
+    .oyun { padding: 4px 6px; gap: 4px; }
+    .masa { padding: 6px 10px; gap: 4px; border-width: 6px; }
+    .mesaj { min-height: 1.4em; font-size: 14px; }
+    .dugme { padding: 4px 12px; }
+    .taraf .levha { display: flex; width: auto; gap: 6px; padding: 4px 8px; }
+    .levha strong { font-size: 13px; }
+    .levha .durum, .toplanan { font-size: 12px; }
+    .levha .puan { min-width: 30px; }
+    .levha .puan b { font-size: 20px; }
+    .toplanan { gap: 4px; }
+    .yigin { width: 16px; }
+    .yer { height: calc(var(--kart-en) * 1.5); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+
+<body>
+<!-- ============ 2) ÇİZİMLER (SVG): kart sembolleri ve resimleri ============ -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="maca" viewBox="0 0 100 100"><path fill="currentColor" d="M50 4C57 22 94 38 94 62 94 76 83 84 72 84 64 84 57 80 54 74 55 85 59 92 67 97L33 97C41 92 45 85 46 74 43 80 36 84 28 84 17 84 6 76 6 62 6 38 43 22 50 4Z"/></symbol>
+  <symbol id="kupa" viewBox="0 0 100 100"><path fill="currentColor" d="M50 95C20 68 5 50 5 31 5 15 17 6 29 6 39 6 46 12 50 22 54 12 61 6 71 6 83 6 95 15 95 31 95 50 80 68 50 95Z"/></symbol>
+  <symbol id="karo" viewBox="0 0 100 100"><path fill="currentColor" d="M50 2C60 20 73 37 87 50 73 63 60 80 50 98 40 80 27 63 13 50 27 37 40 20 50 2Z"/></symbol>
+  <symbol id="sinek" viewBox="0 0 100 100"><g fill="currentColor"><circle cx="50" cy="26" r="22"/><circle cx="26" cy="59" r="22"/><circle cx="74" cy="59" r="22"/><circle cx="50" cy="50" r="13"/><path d="M46 56 54 56C54 78 58 91 67 97L33 97C42 91 46 78 46 56Z"/></g></symbol>
+
+  <!-- Kartın arka yüzü -->
+  <pattern id="baklava" width="20" height="20" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+    <rect width="20" height="20" fill="#a32a22"/><rect width="10" height="10" fill="#7e1b16"/><rect x="10" y="10" width="10" height="10" fill="#7e1b16"/><circle cx="15" cy="5" r="1.8" fill="#f3dcae"/><circle cx="5" cy="15" r="1.8" fill="#f3dcae"/>
+  </pattern>
+  <symbol id="arkaYuz" viewBox="0 0 250 350">
+    <rect width="250" height="350" rx="18" fill="#fffdf6"/>
+    <rect x="15" y="15" width="220" height="320" rx="9" fill="url(#baklava)"/>
+    <rect x="24" y="24" width="202" height="302" rx="5" fill="none" stroke="#f3dcae" stroke-width="3"/>
+    <path d="M125 112 172 175 125 238 78 175Z" fill="#7e1b16" stroke="#f3dcae" stroke-width="4"/>
+    <path d="M125 140 151 175 125 210 99 175Z" fill="#f3dcae"/>
+  </symbol>
+
+  <!-- Resimli kartların üst yarısı. Alt yarı aynısının ters çevrilmişidir. -->
+  <g id="govde" stroke="#17171a" stroke-width="2" stroke-linejoin="round">
+    <path d="M60 176V150C66 126 92 113 125 113 158 113 184 126 190 150V176Z" fill="var(--ana)"/>
+    <path d="M60 176V150C64 136 73 128 84 122L98 176ZM190 176V150C186 136 177 128 166 122L152 176Z" fill="var(--ikinci)"/>
+    <path d="M106 114H144L152 176H98Z" fill="#f2bf4b"/>
+    <path d="M125 122 133 134 125 146 117 134ZM125 148 133 160 125 172 117 160Z" fill="var(--ana)" stroke-width="1.5"/>
+    <path d="M70 146 78 176M180 146 172 176" stroke="#f2bf4b" stroke-width="4" fill="none"/>
+  </g>
+  <g id="yuz" stroke="#17171a" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M115 98H135V116L125 122 115 116Z" fill="#f3d3b3"/>
+    <path d="M105 72C105 60 145 60 145 72V84C145 98 135 107 125 107 115 107 105 98 105 84Z" fill="#fbe3ca"/>
+    <path d="M111 75C114 72 118 72 120 74M130 74C132 72 136 72 139 75M125 78 122 89 126 90" fill="none"/>
+    <circle cx="116" cy="80" r="2.2" fill="#17171a" stroke="none"/><circle cx="134" cy="80" r="2.2" fill="#17171a" stroke="none"/>
+    <path d="M119 97C122 99 128 99 131 97" fill="none" stroke="#b3261e" stroke-width="3"/>
+  </g>
+  <symbol id="J" viewBox="0 0 250 350">
+    <use href="#govde"/>
+    <path d="M100 66C96 84 97 100 102 106 110 108 112 98 110 70ZM150 66C154 84 153 100 148 106 140 108 138 98 140 70Z" fill="#d79a3c" stroke="#17171a" stroke-width="2"/>
+    <use href="#yuz"/>
+    <path d="M150 46C164 30 178 34 184 52 174 47 164 50 152 60Z" fill="#f2bf4b" stroke="#17171a" stroke-width="2"/>
+    <path d="M97 66C90 44 112 33 132 35 152 36 160 50 153 66Z" fill="var(--ikinci)" stroke="#17171a" stroke-width="2"/>
+    <path d="M97 60H153V69H97Z" fill="#f2bf4b" stroke="#17171a" stroke-width="2"/>
+  </symbol>
+  <symbol id="Q" viewBox="0 0 250 350">
+    <path d="M125 48C98 48 95 70 95 88 95 108 88 116 84 126H166C162 116 155 108 155 88 155 70 152 48 125 48Z" fill="#7a4320" stroke="#17171a" stroke-width="2"/>
+    <use href="#govde"/>
+    <path d="M100 66C92 88 98 112 90 124M150 66C158 88 152 112 160 124" fill="none" stroke="#7a4320" stroke-width="9" stroke-linecap="round"/>
+    <use href="#yuz"/>
+    <path d="M105 74C108 62 118 60 125 60 132 60 142 62 145 74 138 68 131 66 125 66 119 66 112 68 105 74Z" fill="#7a4320" stroke="#17171a" stroke-width="1.5"/>
+    <path d="M103 60 98 37 112 48 125 32 138 48 152 37 147 60C135 55 115 55 103 60Z" fill="#f2bf4b" stroke="#17171a" stroke-width="2"/>
+    <circle cx="125" cy="49" r="4" fill="var(--ikinci)"/>
+    <path d="M170 124V96" stroke="#2c7a45" stroke-width="4"/>
+    <g fill="var(--ikinci)" stroke="#17171a" stroke-width="1.5"><circle cx="170" cy="78" r="7"/><circle cx="179" cy="86" r="7"/><circle cx="175" cy="96" r="7"/><circle cx="165" cy="96" r="7"/><circle cx="161" cy="86" r="7"/></g>
+    <circle cx="170" cy="88" r="5" fill="#f2bf4b"/>
+  </symbol>
+  <symbol id="K" viewBox="0 0 250 350">
+    <use href="#govde"/>
+    <path d="M101 64C92 80 94 98 99 108 108 108 110 98 109 70ZM149 64C158 80 156 98 151 108 142 108 140 98 141 70Z" fill="#8d8478" stroke="#17171a" stroke-width="2"/>
+    <use href="#yuz"/>
+    <path d="M104 84C108 94 116 92 125 92 134 92 142 94 146 84 148 108 138 126 125 132 112 126 102 108 104 84Z" fill="#8d8478" stroke="#17171a" stroke-width="2"/>
+    <path d="M118 99C122 102 128 102 132 99" fill="none" stroke="#b3261e" stroke-width="4" stroke-linecap="round"/>
+    <path d="M100 66 93 34 111 48 125 28 139 48 157 34 150 66Z" fill="#f2bf4b" stroke="#17171a" stroke-width="2"/>
+    <path d="M100 58H150V67H100Z" fill="var(--ikinci)" stroke="#17171a" stroke-width="2"/>
+    <path d="M172 140V50L176 40 180 50V140Z" fill="#dfe3e8" stroke="#17171a" stroke-width="2"/>
+    <path d="M163 122H189V129H163Z" fill="#f2bf4b" stroke="#17171a" stroke-width="2"/>
+  </symbol>
+</svg>
+
+<!-- ============ 3) İSKELET (HTML): ekrandaki kutular ============ -->
+<main class="oyun">
+  <header>
+    <h1>Pişti</h1>
+    <button class="dugme sade" id="kurallarAc">Kurallar</button>
+    <button class="dugme" id="yeniOyun">Yeni oyun</button>
+  </header>
+
+  <section class="masa" aria-label="Masa">
+    <div class="taraf">
+      <div class="levha" id="levhaPc">
+        <div class="kim"><strong>Bilgisayar</strong><span class="durum" id="durumPc"></span></div>
+        <div class="toplanan"><div class="yigin" id="yiginPc"></div><span id="kartPc"></span></div>
+        <div class="puan"><b id="puanPc"></b>puan</div>
+      </div>
+      <div class="el" id="elPc" aria-hidden="true"></div>
+    </div>
+
+    <div class="orta-alan">
+      <div class="sayac">
+        <div class="deste" id="deste"><div class="kart"><svg viewBox="0 0 250 350"><use href="#arkaYuz"/></svg></div></div>
+        <span>Destede <b id="desteSayi"></b></span>
+      </div>
+      <div class="yer" id="yer"></div>
+      <div class="sayac"><span>Yerde <b id="yerSayi"></b></span></div>
+    </div>
+
+    <p class="mesaj" id="mesaj" aria-live="polite"></p>
+
+    <div class="taraf">
+      <div class="el" id="elSen"></div>
+      <div class="levha" id="levhaSen">
+        <div class="kim"><strong>Sen</strong><span class="durum" id="durumSen"></span></div>
+        <div class="toplanan"><div class="yigin" id="yiginSen"></div><span id="kartSen"></span></div>
+        <div class="puan"><b id="puanSen"></b>puan</div>
+      </div>
+    </div>
+
+    <div class="pisti-yazi" id="pistiYazi" hidden></div>
+  </section>
+</main>
+
+<dialog id="kurallar">
+  <h2>Kurallar</h2>
+  <ul>
+    <li>Sırayla birer kart atılır. Yerdeki en üst kartla aynı değerde kart atan, yerdeki bütün kartları alır.</li>
+    <li>Vale (J) yerde ne varsa hepsini alır.</li>
+    <li>Yerde tek kart varken aynısını atarsan pişti olur: 10 puan. Vale üstüne vale piştisi 20 puan.</li>
+    <li>Her as 1, her vale 1, sinek 2'li 2, karo 10'lu 3 puan.</li>
+    <li>En çok kart toplayan 3 puan alır. Eşitlikte kimse almaz.</li>
+    <li>Oyun bitince yerde kalan kartlar, en son kart alana gider.</li>
+  </ul>
+  <button class="dugme" id="kurallarKapat">Kapat</button>
+</dialog>
+
+<dialog id="sonuc">
+  <h2 id="sonucBaslik"></h2>
+  <table>
+    <thead><tr><th></th><th>Sen</th><th>Bilgisayar</th></tr></thead>
+    <tbody id="sonucTablo"></tbody>
+  </table>
+  <button class="dugme" id="tekrar">Tekrar oyna</button>
+</dialog>
+
+<!-- ============ 4) OYUNUN BEYNİ (JavaScript): kurallar ve hamleler ============ -->
+<script>
+// ---------- Kartlar ----------
+const TURLER = [
+  { ad: "Maça", simge: "♠", kirmizi: false },
+  { ad: "Kupa", simge: "♥", kirmizi: true },
+  { ad: "Sinek", simge: "♣", kirmizi: false },
+  { ad: "Karo", simge: "♦", kirmizi: true },
+];
+const DEGERLER = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"];
+const OZEL_ADLAR = { A: "Ası", J: "Valesi", Q: "Kızı", K: "Papazı" };
+
+const kartAdi = (kart) => kart.tur.ad + " " + (OZEL_ADLAR[kart.deger] || kart.deger);
+
+// 52 kartlık desteyi oluşturur ve karıştırır.
+function desteHazirla() {
+  const deste = [];
+  for (const tur of TURLER) {
+    for (const deger of DEGERLER) deste.push({ tur, deger });
+  }
+  for (let i = deste.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [deste[i], deste[j]] = [deste[j], deste[i]];
+  }
+  return deste;
+}
+
+// ---------- Kurallar ----------
+// Bir kartın tek başına kaç puan ettiğini söyler.
+function kartPuani(kart) {
+  if (kart.deger === "A" || kart.deger === "J") return 1;
+  if (kart.tur.ad === "Sinek" && kart.deger === "2") return 2;
+  if (kart.tur.ad === "Karo" && kart.deger === "10") return 3;
+  return 0;
+}
+
+const kartlarinPuani = (kartlar) => kartlar.reduce((toplam, k) => toplam + kartPuani(k), 0);
+
+// Atılan kart yerdekileri alıyor mu? Pişti oluyor mu?
+function hamleSonucu(yer, kart) {
+  if (yer.length === 0) return { alir: false, pisti: 0 };
+  const ust = yer[yer.length - 1];
+  const ayni = ust.deger === kart.deger;
+  let pisti = 0;
+  if (ayni && yer.length === 1) pisti = kart.deger === "J" ? 20 : 10;
+  return { alir: ayni || kart.deger === "J", pisti };
+}
+
+// ---------- Bilgisayarın kart seçimi ----------
+// Hile yapmaz: sadece kendi eline, yerdeki açık karta ve daha önce açılmış kartlara bakar.
+function bilgisayarSec(el, yer, acilan) {
+  const enIyi = (adaylar, puanla) => adaylar.reduce((a, b) => (puanla(b) > puanla(a) ? b : a));
+
+  // 1) Yerdekinin aynısı varsa onu at ve kartları al.
+  if (yer.length > 0) {
+    const ust = yer[yer.length - 1];
+    const aynilar = el.filter((k) => k.deger === ust.deger);
+    if (aynilar.length > 0) return el.indexOf(enIyi(aynilar, kartPuani));
+  }
+
+  // 2) Yerde yeterince değerli kart varsa vale kullan.
+  const vale = el.findIndex((k) => k.deger === "J");
+  const acikKartlar = yer.filter((k) => !k.kapali);
+  if (vale >= 0 && (yer.length >= 4 || kartlarinPuani(acikKartlar) > 0)) return vale;
+
+  // 3) Alamıyorsa, sende olma ihtimali en düşük ve puansız olan kartı at.
+  const digerleri = el.filter((k) => k.deger !== "J");
+  if (digerleri.length === 0) return 0;
+  const guven = (k) => {
+    const elimde = el.filter((x) => x.deger === k.deger).length;
+    return ((acilan[k.deger] || 0) + elimde) * 3 - kartPuani(k) * 2;
+  };
+  return el.indexOf(enIyi(digerleri, guven));
+}
+
+// ---------- Oyunun o anki durumu ----------
+let oyun;
+
+function yeniOyun() {
+  const deste = desteHazirla();
+  // Yere 4 kart konur, 3'ü kapalı. Üstteki açık kart vale olmasın diye gerekirse değiştirilir.
+  const acik = deste.splice(deste.findIndex((k) => k.deger !== "J"), 1)[0];
+  const kapalilar = deste.splice(0, 3);
+  kapalilar.forEach((k) => (k.kapali = true));
+
+  oyun = {
+    deste,
+    yer: [...kapalilar, acik],
+    eller: { sen: [], pc: [] },
+    toplanan: { sen: [], pc: [] },
+    pistiPuani: { sen: 0, pc: 0 },
+    acilan: { [acik.deger]: 1 }, // hangi değerden kaç kart görüldü
+    sonAlan: null,
+    sira: "sen",
+    bekliyor: false, // true iken karta basılamaz
+  };
+  kartDagit();
+  el("pistiYazi").hidden = true;
+  if (el("sonuc").open) el("sonuc").close();
+  mesajYaz("Sıra sende. Atmak istediğin karta bas.");
+  ciz();
+}
+
+function kartDagit() {
+  oyun.eller.sen = oyun.deste.splice(0, 4);
+  oyun.eller.pc = oyun.deste.splice(0, 4);
+}
+
+const bekle = (ms) => new Promise((bitti) => setTimeout(bitti, ms));
+
+// Bir oyuncunun kart atması. kim: "sen" ya da "pc"
+async function kartOyna(kim, sira) {
+  const buOyun = oyun; // beklerken "Yeni oyun"a basılırsa eski hamle dursun diye
+  oyun.bekliyor = true;
+
+  const kart = oyun.eller[kim].splice(sira, 1)[0];
+  const sonuc = hamleSonucu(oyun.yer, kart);
+  oyun.yer.push(kart);
+  oyun.acilan[kart.deger] = (oyun.acilan[kart.deger] || 0) + 1;
+
+  let olay = (kim === "sen" ? "Sen attın: " : "Bilgisayar attı: ") + kartAdi(kart) + ".";
+  mesajYaz(olay);
+  ciz();
+  await bekle(UCUS_SURESI); // kart ortaya kayarken bekle
+  if (oyun !== buOyun) return;
+
+  if (sonuc.alir) {
+    if (sonuc.pisti) {
+      el("pistiYazi").textContent = "PİŞTİ! +" + sonuc.pisti;
+      el("pistiYazi").hidden = false;
+      oyun.pistiPuani[kim] += sonuc.pisti;
+    }
+    await bekle(sonuc.pisti ? 1300 : 500);
+    if (oyun !== buOyun) return;
+    el("pistiYazi").hidden = true;
+
+    await yeriTopla(kim); // kartlar kazanana doğru kayar
+    if (oyun !== buOyun) return;
+
+    olay += (kim === "sen" ? " Yerdeki " : " Bilgisayar yerdeki ") + oyun.yer.length +
+      (kim === "sen" ? " kartı aldın." : " kartı aldı.");
+    const kapalilar = oyun.yer.filter((k) => k.kapali);
+    if (kim === "sen" && kapalilar.length > 0) {
+      olay += " Kapalı kartlar: " + kapalilar.map(kartAdi).join(", ") + ".";
+    }
+    oyun.toplanan[kim].push(...oyun.yer);
+    oyun.yer = [];
+    oyun.sonAlan = kim;
+  }
+
+  // Eller bittiyse yeniden dağıt; deste de bittiyse oyun biter.
+  if (oyun.eller.sen.length === 0 && oyun.eller.pc.length === 0) {
+    if (oyun.deste.length === 0) {
+      ciz();
+      await bekle(700);
+      if (oyun === buOyun) oyunuBitir();
+      return;
+    }
+    kartDagit();
+    olay += " Yeni kartlar dağıtıldı.";
+  }
+
+  // Sırayı karşı tarafa geçir.
+  oyun.sira = kim === "sen" ? "pc" : "sen";
+  if (oyun.sira === "sen") {
+    oyun.bekliyor = false;
+    mesajYaz(olay + " Sıra sende.");
+    ciz();
+  } else {
+    mesajYaz(olay);
+    ciz();
+    await bekle(800);
+    if (oyun !== buOyun) return;
+    kartOyna("pc", bilgisayarSec(oyun.eller.pc, oyun.yer, oyun.acilan));
+  }
+}
+
+async function oyunuBitir() {
+  // Yerde kalanlar en son kart alana gider.
+  if (oyun.sonAlan) {
+    const buOyun = oyun;
+    if (oyun.yer.length > 0) await yeriTopla(oyun.sonAlan);
+    if (oyun !== buOyun) return;
+    oyun.toplanan[oyun.sonAlan].push(...oyun.yer);
+    oyun.yer = [];
+  }
+  const kartSayisi = { sen: oyun.toplanan.sen.length, pc: oyun.toplanan.pc.length };
+  const kartPuan = { sen: kartlarinPuani(oyun.toplanan.sen), pc: kartlarinPuani(oyun.toplanan.pc) };
+  const cogunluk = {
+    sen: kartSayisi.sen > kartSayisi.pc ? 3 : 0,
+    pc: kartSayisi.pc > kartSayisi.sen ? 3 : 0,
+  };
+  const toplam = {
+    sen: kartPuan.sen + oyun.pistiPuani.sen + cogunluk.sen,
+    pc: kartPuan.pc + oyun.pistiPuani.pc + cogunluk.pc,
+  };
+
+  const baslik = toplam.sen > toplam.pc ? "Kazandın!" : toplam.sen < toplam.pc ? "Bilgisayar kazandı" : "Berabere";
+  el("sonucBaslik").textContent = baslik;
+  el("sonucTablo").innerHTML = "";
+  const satirlar = [
+    ["Toplanan kart", kartSayisi],
+    ["Kart puanı", kartPuan],
+    ["Pişti puanı", oyun.pistiPuani],
+    ["Çok kart puanı", cogunluk],
+    ["Toplam puan", toplam],
+  ];
+  satirlar.forEach(([ad, deger], i) => {
+    const tr = el("sonucTablo").insertRow();
+    if (i === satirlar.length - 1) tr.className = "toplam";
+    for (const yazi of [ad, deger.sen, deger.pc]) tr.insertCell().textContent = yazi;
+  });
+  mesajYaz("Oyun bitti: " + baslik + " (" + toplam.sen + " - " + toplam.pc + ")");
+  ciz();
+  el("kurallar").close();
+  el("sonuc").showModal();
+}
+
+// ---------- Ekrana çizme ----------
+function el(id) { return document.getElementById(id); }
+function mesajYaz(yazi) { el("mesaj").textContent = yazi; }
+
+const SEMBOL = { "Maça": "maca", "Kupa": "kupa", "Sinek": "sinek", "Karo": "karo" };
+
+// Sayı kartlarında sembollerin yeri: [soldan, yukarıdan]
+const [SOL, ORTA, SAG] = [90, 125, 160];
+const ikili = (...satirlar) => satirlar.flatMap((y) => [[SOL, y], [SAG, y]]);
+const DIZILIS = {
+  2: [[ORTA, 66], [ORTA, 284]],
+  3: [[ORTA, 66], [ORTA, 175], [ORTA, 284]],
+  4: ikili(66, 284),
+  5: [...ikili(66, 284), [ORTA, 175]],
+  6: ikili(66, 175, 284),
+  7: [...ikili(66, 175, 284), [ORTA, 120]],
+  8: [...ikili(66, 175, 284), [ORTA, 120], [ORTA, 230]],
+  9: [...ikili(66, 139, 211, 284), [ORTA, 175]],
+  10: [...ikili(66, 139, 211, 284), [ORTA, 102], [ORTA, 248]],
+};
+
+// Bir sembolü verilen yere çizer. Kartın alt yarısındakiler ters durur.
+function sembolCiz(ad, x, y, boy) {
+  const ters = y > 175 ? ` transform="rotate(180 ${x} ${y})"` : "";
+  return `<use href="#${ad}" x="${x - boy / 2}" y="${y - boy / 2}" width="${boy}" height="${boy}"${ters}/>`;
+}
+
+const ARKA_YUZ = '<svg viewBox="0 0 250 350"><use href="#arkaYuz"/></svg>';
+
+function kartResmi(kart) {
+  const sembol = SEMBOL[kart.tur.ad];
+  const kose =
+    `<text x="33" y="55"${kart.deger === "10" ? ' textLength="50" lengthAdjust="spacingAndGlyphs"' : ""}>${kart.deger}</text>` +
+    sembolCiz(sembol, 33, 82, 34);
+  let orta;
+  if (kart.deger === "A") {
+    orta = sembolCiz(sembol, 125, 175, 120);
+  } else if (DIZILIS[kart.deger]) {
+    orta = DIZILIS[kart.deger].map(([x, y]) => sembolCiz(sembol, x, y, 42)).join("");
+  } else {
+    const yarim = `<use href="#${kart.deger}" width="250" height="350"/>` + sembolCiz(sembol, 79, 47, 28);
+    orta = `<rect x="60" y="22" width="130" height="306" fill="#fff8e6"/>${yarim}` +
+      `<g transform="rotate(180 125 175)">${yarim}</g>` +
+      `<rect x="60" y="22" width="130" height="306" fill="none" stroke="#23407f" stroke-width="2.5"/>`;
+  }
+  return `<svg viewBox="0 0 250 350">${orta}${kose}<g transform="rotate(180 125 175)">${kose}</g></svg>`;
+}
+
+function kartCiz(kart, kapali, etiket = "div") {
+  const kutu = document.createElement(etiket);
+  kutu.className = "kart";
+  if (!kapali && kart.tur.kirmizi) kutu.classList.add("kirmizi");
+  kutu.innerHTML = kapali ? ARKA_YUZ : kartResmi(kart);
+  return kutu;
+}
+
+// Yerdeki kartların dağınık durması için: [sağa, aşağı, eğim]
+const DAGINIK = [[-9, 3, -8], [8, -4, 6], [-4, -5, -3], [5, 4, 4], [-8, -1, -6], [9, 2, 8], [0, 5, -2]];
+
+function ciz() {
+  const onceki = yerleriHatirla();
+  kutular.clear();
+
+  // Bilgisayarın eli: hep kapalı görünür
+  el("elPc").replaceChildren(...oyun.eller.pc.map((kart) => {
+    const kutu = kartCiz(kart, true);
+    kutular.set(kart, { kutu, kapali: true });
+    return kutu;
+  }));
+
+  // Senin elin: her kart bir düğme
+  el("elSen").replaceChildren(...oyun.eller.sen.map((kart, i) => {
+    const dugme = kartCiz(kart, false, "button");
+    dugme.setAttribute("aria-label", kartAdi(kart));
+    dugme.disabled = oyun.bekliyor;
+    dugme.onclick = () => { if (!oyun.bekliyor) kartOyna("sen", i); };
+    kutular.set(kart, { kutu: dugme, kapali: false });
+    return dugme;
+  }));
+
+  // Yer: kartlar üst üste, biraz dağınık
+  const yerdekiler = oyun.yer.map((kart, i) => {
+    const yuva = document.createElement("div");
+    yuva.className = "yuva";
+    const [x, y, egim] = DAGINIK[i % DAGINIK.length];
+    const kutu = kartCiz(kart, Boolean(kart.kapali));
+    kutu.style.transform = `translate(${x}%, ${y}%) rotate(${egim}deg)`;
+    yuva.append(kutu);
+    kutular.set(kart, { kutu: yuva, kapali: Boolean(kart.kapali) });
+    return yuva;
+  });
+  if (yerdekiler.length === 0) {
+    const bos = document.createElement("div");
+    bos.className = "bos";
+    bos.textContent = "Yer boş";
+    yerdekiler.push(bos);
+  }
+  el("yer").replaceChildren(...yerdekiler);
+
+  el("desteSayi").textContent = oyun.deste.length;
+  el("deste").classList.toggle("dolu", oyun.deste.length > 0);
+  el("yerSayi").textContent = oyun.yer.length;
+
+  // İsim levhaları: puan, toplanan kart ve sıra
+  const oyunSurer = oyun.deste.length + oyun.eller.sen.length + oyun.eller.pc.length > 0;
+  const aktif = {
+    sen: oyunSurer && oyun.sira === "sen" && !oyun.bekliyor,
+    pc: oyunSurer && oyun.sira === "pc",
+  };
+  for (const [kim, ek] of [["sen", "Sen"], ["pc", "Pc"]]) {
+    const puan = String(kartlarinPuani(oyun.toplanan[kim]) + oyun.pistiPuani[kim]);
+    const puanKutusu = el("puan" + ek);
+    if (puanKutusu.textContent !== puan && puan !== "0") {
+      oynat(puanKutusu, [{ transform: "scale(1.7)" }, { transform: "none" }], { duration: 450, easing: "ease-out" });
+    }
+    puanKutusu.textContent = puan;
+    el("kart" + ek).textContent = oyun.toplanan[kim].length + " kart";
+    el("yigin" + ek).classList.toggle("dolu", oyun.toplanan[kim].length > 0);
+    el("levha" + ek).classList.toggle("aktif", aktif[kim]);
+  }
+  const bosDurum = oyunSurer ? "Bekliyor" : "Oyun bitti";
+  el("durumSen").textContent = aktif.sen ? "Sıra sende" : bosDurum;
+  el("durumPc").textContent = aktif.pc ? "Sıra onda" : bosDurum;
+
+  kartlariKaydir(onceki);
+}
+
+// ---------- Hareketler ----------
+// Mantık: Her kartın eski yerini hatırla, yeni yerine çiz, sonra eskisinden yenisine kaydır.
+const UCUS_SURESI = 480;    // kartın ortaya kayma süresi (milisaniye)
+const TOPLAMA_SURESI = 480; // yerdeki kartların kazanana gitme süresi
+const kutular = new Map();  // hangi kart ekranda hangi kutuda
+
+// Bilgisayar ayarlarında "hareketi azalt" açıksa kartlar kaymadan yer değiştirir.
+const hareketiAzalt = matchMedia("(prefers-reduced-motion: reduce)");
+function oynat(kutu, kareler, ayar) {
+  if (!hareketiAzalt.matches) kutu.animate(kareler, ayar);
+}
+
+// Bir kutunun ekrandaki orta noktası ve genişliği
+function olc(kutu) {
+  const r = kutu.getBoundingClientRect();
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2, en: kutu.offsetWidth };
+}
+
+function yerleriHatirla() {
+  const yerler = new Map();
+  for (const [kart, { kutu, kapali }] of kutular) yerler.set(kart, { ...olc(kutu), kapali });
+  return yerler;
+}
+
+function kartlariKaydir(onceki) {
+  const deste = { ...olc(el("deste")), kapali: true };
+  let yeniKart = 0;
+  for (const [kart, { kutu, kapali }] of kutular) {
+    const eski = onceki.get(kart) || deste; // yeni dağıtılan kart desteden gelir
+    const gecikme = onceki.has(kart) ? 0 : yeniKart++ * 60;
+    const yeni = olc(kutu);
+    const [dx, dy, oran] = [eski.x - yeni.x, eski.y - yeni.y, eski.en / yeni.en];
+    const cevrilir = eski.kapali && !kapali;
+    if (Math.abs(dx) < 1 && Math.abs(dy) < 1 && !cevrilir) continue;
+
+    const ayar = { duration: UCUS_SURESI, delay: gecikme, easing: "cubic-bezier(.25,.7,.3,1)", fill: "backwards" };
+    const kareler = [{ transform: `translate(${dx}px, ${dy}px) scale(${oran}, ${oran})` }];
+    if (cevrilir) {
+      // Kapalı kart yolun ortasında döner ve ön yüzü görünür.
+      kareler.push({ transform: `translate(${dx / 2}px, ${dy / 2}px) scale(.03, ${(oran + 1) / 2})` });
+      const arka = document.createElement("div");
+      arka.className = "arka";
+      arka.innerHTML = ARKA_YUZ;
+      (kutu.querySelector(".kart") || kutu).append(arka);
+      oynat(arka, [{ opacity: 1 }, { opacity: 1, offset: .5 }, { opacity: 0, offset: .5 }, { opacity: 0 }], ayar);
+    }
+    kareler.push({ transform: "translate(0px, 0px) scale(1, 1)" });
+    oynat(kutu, kareler, ayar);
+  }
+}
+
+// Yerdeki bütün kartları kazananın levhasına doğru kaydırır.
+async function yeriTopla(kim) {
+  const hedef = olc(el(kim === "sen" ? "yiginSen" : "yiginPc"));
+  for (const yuva of el("yer").querySelectorAll(".yuva")) {
+    const simdi = olc(yuva);
+    oynat(yuva, [
+      { transform: "translate(0px, 0px) scale(1)" },
+      { transform: `translate(${hedef.x - simdi.x}px, ${hedef.y - simdi.y}px) scale(${hedef.en / simdi.en})` },
+    ], { duration: TOPLAMA_SURESI, easing: "cubic-bezier(.5,.05,.6,1)", fill: "forwards" });
+  }
+  await bekle(TOPLAMA_SURESI);
+}
+
+// ---------- Başlat ----------
+el("yeniOyun").onclick = yeniOyun;
+el("tekrar").onclick = yeniOyun;
+el("kurallarAc").onclick = () => el("kurallar").showModal();
+el("kurallarKapat").onclick = () => el("kurallar").close();
+yeniOyun();
+</script>
+</body>
+</html>
